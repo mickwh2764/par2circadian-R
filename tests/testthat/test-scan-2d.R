@@ -101,3 +101,39 @@ test_that("every gene matches the Python scan_2d", {
     expect_equal(res[[column]], reference[[column]], tolerance = 1e-8, info = column)
   }
 })
+
+test_that("infinite values are rejected", {
+  expect_error(cosinor_test(c(Inf, cos(2 * pi * t24[-1] / 24)), t24), "infinite")
+})
+
+test_that("the constant check does not depend on units", {
+  set.seed(2)
+  y <- cos(2 * pi * t24 / 24) + rnorm(24, sd = 0.5)
+  p <- cosinor_test(y, t24)$p_value
+  expect_equal(cosinor_test(y * 1e-9, t24)$p_value, p, tolerance = 1e-6)
+  expect_equal(cosinor_test(1e6 + y, t24)$p_value, p, tolerance = 1e-6)
+})
+
+test_that("half-period sampling is untestable", {
+  t <- seq(0, 84, by = 12)
+  set.seed(4)
+  expect_true(is.na(cosinor_test(cos(2 * pi * t / 24) + rnorm(8, sd = 0.1), t)$p_value))
+})
+
+test_that("an interior gap leaves persistence unavailable", {
+  m <- make_matrix()[1:2, ]
+  m[1, 11] <- NA
+  m[2, c(1, 24)] <- NA
+  res <- scan_2d(m, t24)
+  expect_identical(res$class_2d[1], "unclassified")
+  expect_true(is.na(res$eigenvalue[1]))
+  expect_false(res$class_2d[2] == "unclassified")
+  expect_identical(res$n[2], 22L)
+})
+
+test_that("a gene whose AR(2) fit fails does not abort the scan", {
+  m <- rbind(make_matrix()[1:3, ], alternating = rep(c(0, 1), 12))
+  res <- scan_2d(m, t24)
+  expect_identical(nrow(res), 4L)
+  expect_identical(res$class_2d[4], "unclassified")
+})
