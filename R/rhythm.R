@@ -259,7 +259,7 @@ residual_persistence <- function(y, t, period) {
   if (n < 8L) {
     return(NA_real_)
   }
-  y <- (y - mean(y)) / sqrt(mean((y - mean(y))^2))
+  y <- y - mean(y)
   w <- 2 * pi * t / period
   design <- cbind(1, cos(w), sin(w))
   singular <- svd(design, nu = 0L, nv = 0L)$d
@@ -270,11 +270,19 @@ residual_persistence <- function(y, t, period) {
   lag2 <- 1:(n - 2L)
   now <- 3:n
   beta <- unname(stats::lm.fit(design, y)$coefficients)
+  # Scale by the departures from the rhythm, not the whole series, so the
+  # iteration (and its convergence) does not depend on rhythm amplitude.
+  scale <- sqrt(mean(drop(y - design %*% beta)^2))
+  if (scale <= 1e-10 * max(abs(y))) {
+    return(NA_real_)
+  }
+  y <- y / scale
+  beta <- beta / scale
   phi <- c(0, 0)
   converged <- FALSE
   for (iter in seq_len(100L)) {
     e <- drop(y - design %*% beta)
-    if (sum(e^2) <= 1e-20 * sum(y^2)) {
+    if (sum(e^2) <= 1e-20 * n) {
       return(NA_real_)
     }
     new <- ar2_lstsq(e)

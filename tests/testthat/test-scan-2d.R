@@ -176,6 +176,16 @@ test_that("residual persistence is unchanged by the rhythm", {
   expect_gt(stats::median(rhythmic$eigenvalue - plain$eigenvalue), 0.2)
 })
 
+test_that("residual persistence availability is unchanged by the rhythm", {
+  set.seed(13)
+  t <- 0:11
+  walks <- t(apply(matrix(stats::rnorm(200 * 12), 200), 1, cumsum))
+  plain <- scan_2d(walks, t)
+  rhythmic <- scan_2d(sweep(walks, 2, 50 * cos(2 * pi * t / 24), "+"), t)
+  expect_identical(is.na(rhythmic$residual_eigenvalue), is.na(plain$residual_eigenvalue))
+  expect_equal(rhythmic$residual_eigenvalue, plain$residual_eigenvalue, tolerance = 1e-8)
+})
+
 test_that("residual persistence tracks the noise persistence", {
   set.seed(12)
   t <- 0:479
