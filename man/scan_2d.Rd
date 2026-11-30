@@ -43,10 +43,14 @@ then labelled:
   \item{\code{rhythmic_only}}{\eqn{|\lambda| <} \code{lambda_cutoff} and \eqn{q <} \code{q_cutoff}}
   \item{\code{persistent_only}}{\eqn{|\lambda| \ge} \code{lambda_cutoff} and \eqn{q \ge} \code{q_cutoff}}
   \item{\code{neither}}{\eqn{|\lambda| <} \code{lambda_cutoff} and \eqn{q \ge} \code{q_cutoff}}
-  \item{\code{unclassified}}{either metric unavailable (constant series, fewer than 6 values)}
+  \item{\code{unclassified}}{either metric unavailable (constant series, fewer than 6 values, a missing value inside the series, or a failed AR(2) fit)}
 }
 }
 \details{
+Leading and trailing missing values are trimmed; a gap inside the series
+leaves \eqn{|\lambda|} unavailable, because the AR(2) lags assume
+consecutive samples.
+
 The labels are threshold summaries, not findings. The axes are not
 independent: a strong rhythm alone raises \eqn{|\lambda|}, and trends or
 random walks are "persistent" without being oscillators (check

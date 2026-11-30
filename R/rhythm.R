@@ -73,8 +73,12 @@ cosinor_test <- function(x, times, period = 24) {
 #'   \item{\code{rhythmic_only}}{\eqn{|\lambda| <} \code{lambda_cutoff} and \eqn{q <} \code{q_cutoff}}
 #'   \item{\code{persistent_only}}{\eqn{|\lambda| \ge} \code{lambda_cutoff} and \eqn{q \ge} \code{q_cutoff}}
 #'   \item{\code{neither}}{\eqn{|\lambda| <} \code{lambda_cutoff} and \eqn{q \ge} \code{q_cutoff}}
-#'   \item{\code{unclassified}}{either metric unavailable (constant series, fewer than 6 values)}
+#'   \item{\code{unclassified}}{either metric unavailable (constant series, fewer than 6 values, a missing value inside the series, or a failed AR(2) fit)}
 #' }
+#'
+#' Leading and trailing missing values are trimmed; a gap inside the series
+#' leaves \eqn{|\lambda|} unavailable, because the AR(2) lags assume
+#' consecutive samples.
 #'
 #' The labels are threshold summaries, not findings. The axes are not
 #' independent: a strong rhythm alone raises \eqn{|\lambda|}, and trends or
@@ -138,10 +142,12 @@ scan_2d <- function(expression, times, period = 24, lambda_cutoff = 0.6,
   rows <- lapply(seq_len(nrow(m)), function(i) {
     row <- m[i, ]
     rhythm <- cosinor_test(row, times, period = period)
-    values <- row[!is.na(row)]
+    observed <- which(!is.na(row))
+    contiguous <- length(observed) > 0L &&
+      observed[length(observed)] - observed[1L] + 1L == length(observed)
     fit <- NULL
-    if (length(values) >= 6L && !is.na(rhythm$p_value)) {
-      fit <- fit_ar2(values, sampling_interval = dt)
+    if (length(observed) >= 6L && contiguous && !is.na(rhythm$p_value)) {
+      fit <- fit_ar2(row[observed], sampling_interval = dt)
     }
     data.frame(
       gene = gene_names[i],
