@@ -124,6 +124,7 @@ scan_2d <- function(expression, times, period = 24, lambda_cutoff = 0.6,
   if (!is.numeric(m)) {
     stop("expression must be numeric", call. = FALSE)
   }
+  storage.mode(m) <- "double"
   times <- validate_times(times, ncol(m))
   if (is.null(gene_names)) {
     gene_names <- rownames(m)

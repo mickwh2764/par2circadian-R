@@ -152,3 +152,10 @@ test_that("the two axes are computed independently", {
   expect_true(all(is.na(half$p_value)) && all(!is.na(half$eigenvalue)))
   expect_true(all(half$class_2d == "unclassified"))
 })
+
+test_that("integer input with a wide range does not overflow", {
+  m <- rbind(a = as.integer(c(0, rep(c(2e9, 1e9), 11), 3e8)), b = as.integer(round(1000 * cos(2 * pi * t24 / 24))))
+  res <- scan_2d(m, t24)
+  expect_identical(nrow(res), 2L)
+  expect_false(is.na(res$eigenvalue[1]))
+})
