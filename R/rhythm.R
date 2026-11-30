@@ -147,7 +147,9 @@ scan_2d <- function(expression, times, period = 24, lambda_cutoff = 0.6,
       observed[length(observed)] - observed[1L] + 1L == length(observed)
     fit <- NULL
     if (length(observed) >= 6L && contiguous && !is.na(rhythm$p_value)) {
-      fit <- fit_ar2(row[observed], sampling_interval = dt)
+      fit <- tryCatch(fit_ar2(row[observed], sampling_interval = dt),
+        error = function(e) NULL
+      )
     }
     data.frame(
       gene = gene_names[i],
