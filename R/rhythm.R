@@ -244,11 +244,12 @@ ar2_modulus <- function(phi1, phi2) {
 ar2_lstsq <- function(e) {
   n <- length(e)
   design <- cbind(e[2:(n - 1L)], e[1:(n - 2L)])
-  singular <- svd(design, nu = 0L, nv = 0L)$d
+  dec <- svd(design)
+  singular <- dec$d
   if (singular[1L] == 0 || singular[2L] <= 1e-8 * singular[1L]) {
     return(NULL)
   }
-  unname(stats::lm.fit(design, e[3:n])$coefficients)
+  as.vector(dec$v %*% (crossprod(dec$u, e[3:n]) / singular))
 }
 
 # |lambda| of the AR(2) errors in y = m + b cos + c sin + e, by iterated
@@ -270,6 +271,7 @@ residual_persistence <- function(y, t, period) {
   now <- 3:n
   beta <- unname(stats::lm.fit(design, y)$coefficients)
   phi <- c(0, 0)
+  converged <- FALSE
   for (iter in seq_len(100L)) {
     e <- drop(y - design %*% beta)
     if (sum(e^2) <= 1e-20 * sum(y^2)) {
@@ -280,7 +282,12 @@ residual_persistence <- function(y, t, period) {
       return(NA_real_)
     }
     modulus <- ar2_modulus(new[1L], new[2L])
-    filt <- if (modulus >= 1) new * (0.999 / modulus) else new
+    filt <- if (modulus >= 1) {
+      shrink <- 0.999 / modulus
+      c(new[1L] * shrink, new[2L] * shrink * shrink)
+    } else {
+      new
+    }
     ys <- y[now] - filt[1L] * y[lag1] - filt[2L] * y[lag2]
     xs <- design[now, , drop = FALSE] - filt[1L] * design[lag1, , drop = FALSE] -
       filt[2L] * design[lag2, , drop = FALSE]
@@ -289,8 +296,12 @@ residual_persistence <- function(y, t, period) {
     phi <- new
     beta <- beta_new
     if (done) {
+      converged <- TRUE
       break
     }
+  }
+  if (!converged) {
+    return(NA_real_)
   }
   final <- ar2_lstsq(drop(y - design %*% beta))
   if (is.null(final)) {
