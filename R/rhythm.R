@@ -31,6 +31,9 @@ cosinor_test <- function(x, times, period = 24) {
   if (!(is.numeric(period) && length(period) == 1L && period > 0)) {
     stop("period must be positive", call. = FALSE)
   }
+  if (any(is.infinite(x))) {
+    stop("x must not contain infinite values", call. = FALSE)
+  }
   keep <- !is.na(x)
   y <- x[keep]
   t <- times[keep]
