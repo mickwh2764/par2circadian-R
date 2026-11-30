@@ -1,0 +1,196 @@
+#' Test one series for a rhythm of a fixed period (single-component cosinor)
+#'
+#' Fits \eqn{y = m + b\cos(2\pi t/P) + c\sin(2\pi t/P)} by least squares and
+#' tests \eqn{b = c = 0} with the F test on \eqn{(2, n - 3)} degrees of
+#' freedom. For two numerator degrees of freedom the F tail has the closed form
+#' \eqn{p = (RSS_{full} / RSS_{null})^{(n-3)/2}}. The p-value is exact when the
+#' residuals are independent Gaussian noise; autocorrelated noise makes it
+#' anti-conservative, as it does for JTK_CYCLE and Lomb-Scargle.
+#'
+#' @param x Numeric vector of expression values. Missing values are dropped
+#'   together with their times, so uneven sampling is handled.
+#' @param times Numeric vector of sampling times, one per value.
+#' @param period Period tested, in the units of \code{times}.
+#'
+#' @return A list with \code{n} (values used), \code{amplitude},
+#'   \code{acrophase} (time of peak in \code{[0, period)}, in the units of
+#'   \code{times}) and \code{p_value}. All but \code{n} are \code{NA} when fewer
+#'   than 4 values remain or the series is constant.
+#'
+#' @examples
+#' t <- seq(0, 46, by = 2)
+#' cosinor_test(cos(2 * pi * (t - 6) / 24) + rnorm(24, sd = 0.5), t)
+#'
+#' @export
+cosinor_test <- function(x, times, period = 24) {
+  x <- as.numeric(x)
+  times <- as.numeric(times)
+  if (length(x) != length(times)) {
+    stop("x and times must be the same length", call. = FALSE)
+  }
+  if (!(is.numeric(period) && length(period) == 1L && period > 0)) {
+    stop("period must be positive", call. = FALSE)
+  }
+  keep <- !is.na(x)
+  y <- x[keep]
+  t <- times[keep]
+  n <- length(y)
+  out <- list(n = n, amplitude = NA_real_, acrophase = NA_real_, p_value = NA_real_)
+  if (n < 4L) {
+    return(out)
+  }
+  rss_null <- sum((y - mean(y))^2)
+  if (rss_null <= 1e-12 * max(1, sum(y^2))) {
+    return(out)
+  }
+  w <- 2 * pi * t / period
+  fit <- stats::lm.fit(cbind(1, cos(w), sin(w)), y)
+  if (fit$rank < 3L) {
+    return(out)
+  }
+  rss_full <- sum(fit$residuals^2)
+  b <- unname(fit$coefficients[2L])
+  c <- unname(fit$coefficients[3L])
+  out$amplitude <- sqrt(b^2 + c^2)
+  out$acrophase <- (atan2(c, b) * period / (2 * pi)) %% period
+  out$p_value <- min(1, max(0, rss_full / rss_null))^((n - 3) / 2)
+  out
+}
+
+#' Place every gene on two axes: AR(2) persistence and rhythmicity
+#'
+#' Each gene gets its \eqn{|\lambda|} (as \code{\link{fit_ar2}}) and a cosinor
+#' test for a rhythm of \code{period} (see \code{\link{cosinor_test}}), with
+#' Benjamini-Hochberg q-values over all genes that could be tested. Genes are
+#' then labelled:
+#' \describe{
+#'   \item{\code{persistent_rhythmic}}{\eqn{|\lambda| \ge} \code{lambda_cutoff} and \eqn{q <} \code{q_cutoff}}
+#'   \item{\code{rhythmic_only}}{\eqn{|\lambda| <} \code{lambda_cutoff} and \eqn{q <} \code{q_cutoff}}
+#'   \item{\code{persistent_only}}{\eqn{|\lambda| \ge} \code{lambda_cutoff} and \eqn{q \ge} \code{q_cutoff}}
+#'   \item{\code{neither}}{\eqn{|\lambda| <} \code{lambda_cutoff} and \eqn{q \ge} \code{q_cutoff}}
+#'   \item{\code{unclassified}}{either metric unavailable (constant series, fewer than 6 values)}
+#' }
+#'
+#' The labels are threshold summaries, not findings. The axes are not
+#' independent: a strong rhythm alone raises \eqn{|\lambda|}, and trends or
+#' random walks are "persistent" without being oscillators (check
+#' \code{unstable} and \code{root_type}). Autocorrelated noise also passes the
+#' rhythm test more often than the nominal rate. \code{neither} means neither
+#' test passed, not that the gene is noise. \eqn{|\lambda|} is per sample, so
+#' choose \code{lambda_cutoff} for the sampling design; \code{timescale}
+#' (decay time constant in the units of \code{times}) is reported so results
+#' can be compared across designs. Numerically equivalent to \code{scan_2d()}
+#' in the Python package \code{par2-circadian}.
+#'
+#' @param expression A numeric matrix of genes (rows) by timepoints (columns).
+#'   \code{NA} marks a missing value.
+#' @param times Sampling time of each column, strictly increasing and evenly
+#'   spaced.
+#' @param period Period tested for rhythmicity, in the units of \code{times}.
+#' @param lambda_cutoff,q_cutoff Thresholds for the two axes.
+#' @param gene_names Optional unique gene identifiers. Defaults to the matrix
+#'   rownames, or \code{Gene_0 ... Gene_(n-1)} as in the Python package.
+#'
+#' @return A data frame with one row per input gene, in input order, and
+#'   columns \code{gene}, \code{n}, \code{eigenvalue}, \code{root_type},
+#'   \code{timescale}, \code{unstable}, \code{amplitude}, \code{acrophase},
+#'   \code{p_value}, \code{q_value} and \code{class_2d}.
+#'
+#' @examples
+#' set.seed(1)
+#' t <- seq(0, 46, by = 2)
+#' m <- rbind(
+#'   t(replicate(5, 3 * cos(2 * pi * (t - runif(1, 0, 24)) / 24) + rnorm(24, sd = 0.3))),
+#'   t(replicate(5, rnorm(24)))
+#' )
+#' rownames(m) <- paste0("g", 1:10)
+#' res <- scan_2d(m, t)
+#' table(res$class_2d)
+#'
+#' @export
+scan_2d <- function(expression, times, period = 24, lambda_cutoff = 0.6,
+                    q_cutoff = 0.05, gene_names = NULL) {
+  m <- as.matrix(expression)
+  if (!is.numeric(m)) {
+    stop("expression must be numeric", call. = FALSE)
+  }
+  times <- validate_times(times, ncol(m))
+  if (is.null(gene_names)) {
+    gene_names <- rownames(m)
+  }
+  if (is.null(gene_names)) {
+    gene_names <- paste0("Gene_", seq_len(nrow(m)) - 1L)
+  }
+  gene_names <- as.character(gene_names)
+  if (length(gene_names) != nrow(m)) {
+    stop("gene_names must have one entry per row of expression", call. = FALSE)
+  }
+  if (anyDuplicated(gene_names)) {
+    stop("gene_names must be unique", call. = FALSE)
+  }
+  dt <- if (length(times) > 1L) times[2L] - times[1L] else NULL
+
+  rows <- lapply(seq_len(nrow(m)), function(i) {
+    row <- m[i, ]
+    rhythm <- cosinor_test(row, times, period = period)
+    values <- row[!is.na(row)]
+    fit <- NULL
+    if (length(values) >= 6L && !is.na(rhythm$p_value)) {
+      fit <- fit_ar2(values, sampling_interval = dt)
+    }
+    data.frame(
+      gene = gene_names[i],
+      n = rhythm$n,
+      eigenvalue = if (is.null(fit)) NA_real_ else fit$eigenvalue,
+      root_type = if (is.null(fit)) NA_character_ else fit$root_type,
+      timescale = if (is.null(fit) || is.null(fit$timescale)) NA_real_ else fit$timescale,
+      unstable = if (is.null(fit)) NA else fit$eigenvalue >= 1,
+      amplitude = rhythm$amplitude,
+      acrophase = rhythm$acrophase,
+      p_value = if (is.null(fit)) NA_real_ else rhythm$p_value,
+      stringsAsFactors = FALSE
+    )
+  })
+  out <- do.call(rbind, rows)
+  if (is.null(out)) {
+    out <- data.frame(
+      gene = character(0), n = integer(0), eigenvalue = numeric(0),
+      root_type = character(0), timescale = numeric(0), unstable = logical(0),
+      amplitude = numeric(0), acrophase = numeric(0), p_value = numeric(0),
+      stringsAsFactors = FALSE
+    )
+  }
+  out$q_value <- stats::p.adjust(out$p_value, method = "BH")
+  persistent <- out$eigenvalue >= lambda_cutoff
+  rhythmic <- out$q_value < q_cutoff
+  out$class_2d <- ifelse(
+    is.na(persistent) | is.na(rhythmic), "unclassified",
+    ifelse(rhythmic,
+      ifelse(persistent, "persistent_rhythmic", "rhythmic_only"),
+      ifelse(persistent, "persistent_only", "neither")
+    )
+  )
+  rownames(out) <- NULL
+  out
+}
+
+validate_times <- function(times, n_cols) {
+  times <- as.numeric(times)
+  if (length(times) != n_cols) {
+    stop("times must have one entry per column of expression", call. = FALSE)
+  }
+  if (any(!is.finite(times))) {
+    stop("times must be finite", call. = FALSE)
+  }
+  steps <- diff(times)
+  if (any(steps <= 0)) {
+    stop("times must be strictly increasing", call. = FALSE)
+  }
+  if (length(steps) && max(abs(steps - steps[1L])) > 1e-8 * max(1, abs(steps[1L]))) {
+    stop("times must be evenly spaced: the AR(2) fit assumes one sampling ",
+      "interval between consecutive columns",
+      call. = FALSE
+    )
+  }
+  times
+}

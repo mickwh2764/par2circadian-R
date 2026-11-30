@@ -1,3 +1,13 @@
+# par2circadian 0.3.0
+
+* New `scan_2d()` puts every gene on two axes: `|lambda|` and a cosinor F test
+  for a rhythm of a set period, with Benjamini-Hochberg q-values, and labels it
+  `persistent_rhythmic`, `rhythmic_only`, `persistent_only`, `neither` or
+  `unclassified`. Every input gene is returned, in input order. Base R only.
+* New `cosinor_test()`: single-component cosinor amplitude, acrophase and exact
+  F-test p-value for one series; handles missing values and uneven sampling.
+* Both match par2-circadian 1.4.0 exactly; the parity test now covers them.
+
 # par2circadian 0.2.0
 
 * New `timescale()` converts `|lambda|` to the decay time constant

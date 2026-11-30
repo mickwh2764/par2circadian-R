@@ -1,0 +1,103 @@
+t24 <- seq(0, 46, by = 2)
+
+make_matrix <- function() {
+  set.seed(1)
+  rhythmic <- t(sapply(0:4, function(k) 3 * cos(2 * pi * (t24 - k) / 24) + rnorm(24, sd = 0.3)))
+  noise <- t(replicate(5, rnorm(24)))
+  short <- c(1, 2, 3, 4, rep(NA, 20))
+  m <- rbind(rhythmic, noise, rep(1, 24), short)
+  rownames(m) <- paste0("g", seq_len(nrow(m)))
+  m
+}
+
+test_that("cosinor p-value matches the F distribution", {
+  set.seed(3)
+  y <- 0.5 * cos(2 * pi * t24 / 24) + rnorm(24)
+  res <- cosinor_test(y, t24)
+  fit <- lm(y ~ cos(2 * pi * t24 / 24) + sin(2 * pi * t24 / 24))
+  f <- summary(fit)$fstatistic
+  expect_equal(res$p_value, unname(pf(f[1], f[2], f[3], lower.tail = FALSE)), tolerance = 1e-10)
+})
+
+test_that("amplitude and acrophase are recovered", {
+  res <- cosinor_test(5 + 2 * cos(2 * pi * (t24 - 6) / 24), t24)
+  expect_equal(res$amplitude, 2)
+  expect_equal(res$acrophase, 6)
+  expect_lt(res$p_value, 1e-100)
+})
+
+test_that("constant and short series are untestable", {
+  expect_true(is.na(cosinor_test(rep(1, 24), t24)$p_value))
+  expect_true(is.na(cosinor_test(1:3, 0:2)$p_value))
+})
+
+test_that("missing values drop with their times", {
+  y <- cos(2 * pi * t24 / 24)
+  y_missing <- y
+  y_missing[c(4, 11)] <- NA
+  keep <- !is.na(y_missing)
+  expect_equal(cosinor_test(y_missing, t24)$n, 22L)
+  expect_equal(cosinor_test(y_missing, t24)$acrophase, cosinor_test(y[keep], t24[keep])$acrophase)
+})
+
+test_that("white-noise false-positive rate is nominal", {
+  set.seed(20261130)
+  p <- replicate(4000, cosinor_test(rnorm(24), t24)$p_value)
+  expect_gt(mean(p < 0.05), 0.04)
+  expect_lt(mean(p < 0.05), 0.06)
+})
+
+test_that("scan_2d returns every gene in input order", {
+  m <- make_matrix()
+  res <- scan_2d(m, t24)
+  expect_identical(res$gene, rownames(m))
+  expect_true(all(res$class_2d[1:5] == "persistent_rhythmic"))
+  expect_identical(res$class_2d[11:12], c("unclassified", "unclassified"))
+  expect_true(is.na(res$q_value[12]))
+  expect_equal(res$q_value[1:10], p.adjust(res$p_value[1:10], "BH"))
+})
+
+test_that("scan_2d does not depend on row order", {
+  m <- make_matrix()
+  a <- scan_2d(m, t24)
+  set.seed(7)
+  b <- scan_2d(m[sample(nrow(m)), ], t24)
+  b <- b[match(a$gene, b$gene), ]
+  rownames(b) <- NULL
+  expect_equal(a, b)
+})
+
+test_that("lambda cutoff is inclusive, q cutoff exclusive", {
+  m <- make_matrix()[1, , drop = FALSE]
+  r <- scan_2d(m, t24)
+  expect_identical(scan_2d(m, t24, lambda_cutoff = r$eigenvalue)$class_2d, "persistent_rhythmic")
+  expect_identical(scan_2d(m, t24, lambda_cutoff = r$eigenvalue, q_cutoff = r$q_value)$class_2d, "persistent_only")
+})
+
+test_that("bad inputs are rejected", {
+  m <- make_matrix()
+  expect_error(scan_2d(m, seq(0, 44, by = 2)), "one entry per column")
+  expect_error(scan_2d(m, c(seq(0, 44, by = 2), 47)), "evenly spaced")
+  expect_error(scan_2d(m, rev(t24)), "strictly increasing")
+  expect_error(scan_2d(m, c(NA, t24[-1])), "finite")
+  expect_error(scan_2d(m[1:2, ], t24, gene_names = c("a", "a")), "unique")
+})
+
+test_that("every gene matches the Python scan_2d", {
+  series <- read_fixture("gse11923_subset.csv")
+  reference <- read_fixture("python_scan2d_reference.csv")
+  times <- as.numeric(sub("^CT", "", names(series)[-1L]))
+  res <- scan_2d(as.matrix(series[, -1L]), times, gene_names = series[[1L]])
+
+  expect_identical(res$gene, reference$gene)
+  expect_identical(res$class_2d, reference$class_2d)
+  expect_identical(res$root_type, reference$root_type)
+  expect_identical(res$unstable, reference$unstable)
+  expect_identical(res$n, reference$n)
+  for (column in c("eigenvalue", "timescale", "amplitude", "acrophase")) {
+    expect_equal(res[[column]], reference[[column]], tolerance = 1e-10, info = column)
+  }
+  for (column in c("p_value", "q_value")) {
+    expect_equal(res[[column]], reference[[column]], tolerance = 1e-8, info = column)
+  }
+})

@@ -45,6 +45,24 @@ fit_ar2(x, n_bootstrap = 2000, seed = 1, sampling_interval = 2)$timescale_ci
 
 `vignette("par2circadian")` works through a mouse liver series end to end.
 
+## Persistence and rhythmicity together
+
+`|lambda|` says how persistent a series is, not whether it cycles. `scan_2d()`
+puts every gene on both axes: `|lambda|` and a cosinor F test for a rhythm of a
+set period, with Benjamini-Hochberg q-values across genes.
+
+```r
+res <- scan_2d(expression, times = seq(0, 46, by = 2), period = 24)
+table(res$class_2d)
+```
+
+Each gene is labelled `persistent_rhythmic`, `rhythmic_only`, `persistent_only`,
+`neither` or `unclassified`. The labels are threshold summaries, not findings:
+in simulation, `persistent_only` is mostly trends and drift, autocorrelated noise
+passes the rhythm test more often than 5%, and `neither` does not mean noise.
+See `?scan_2d` and the simulation table in the
+[Python README](https://github.com/mickwh2764/par2discovery#persistence-and-rhythmicity-together).
+
 ## What it is not
 
 `|lambda|` is **not** a rhythmicity test, and should not be reported as one.
