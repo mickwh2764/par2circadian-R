@@ -66,8 +66,9 @@ cosinor_test <- function(x, times, period = 24) {
 #'
 #' Each gene gets its \eqn{|\lambda|} (as \code{\link{fit_ar2}}) and a cosinor
 #' test for a rhythm of \code{period} (see \code{\link{cosinor_test}}), with
-#' Benjamini-Hochberg q-values over all genes that could be tested. Genes are
-#' then labelled:
+#' Benjamini-Hochberg q-values over every gene with a rhythm p-value. The two
+#' axes are computed independently, so a gene can have one without the other.
+#' Genes are then labelled:
 #' \describe{
 #'   \item{\code{persistent_rhythmic}}{\eqn{|\lambda| \ge} \code{lambda_cutoff} and \eqn{q <} \code{q_cutoff}}
 #'   \item{\code{rhythmic_only}}{\eqn{|\lambda| <} \code{lambda_cutoff} and \eqn{q <} \code{q_cutoff}}
@@ -146,8 +147,11 @@ scan_2d <- function(expression, times, period = 24, lambda_cutoff = 0.6,
     contiguous <- length(observed) > 0L &&
       observed[length(observed)] - observed[1L] + 1L == length(observed)
     fit <- NULL
-    if (length(observed) >= 6L && contiguous && !is.na(rhythm$p_value)) {
-      fit <- tryCatch(fit_ar2(row[observed], sampling_interval = dt),
+    values <- row[observed]
+    varying <- length(observed) > 0L &&
+      diff(range(values)) > 1e-12 * max(abs(values))
+    if (length(observed) >= 6L && contiguous && varying) {
+      fit <- tryCatch(fit_ar2(values, sampling_interval = dt),
         error = function(e) NULL
       )
     }
@@ -160,7 +164,7 @@ scan_2d <- function(expression, times, period = 24, lambda_cutoff = 0.6,
       unstable = if (is.null(fit)) NA else fit$eigenvalue >= 1,
       amplitude = rhythm$amplitude,
       acrophase = rhythm$acrophase,
-      p_value = if (is.null(fit)) NA_real_ else rhythm$p_value,
+      p_value = rhythm$p_value,
       stringsAsFactors = FALSE
     )
   })

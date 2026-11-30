@@ -36,8 +36,9 @@ A data frame with one row per input gene, in input order, and
 \description{
 Each gene gets its \eqn{|\lambda|} (as \code{\link{fit_ar2}}) and a cosinor
 test for a rhythm of \code{period} (see \code{\link{cosinor_test}}), with
-Benjamini-Hochberg q-values over all genes that could be tested. Genes are
-then labelled:
+Benjamini-Hochberg q-values over every gene with a rhythm p-value. The two
+axes are computed independently, so a gene can have one without the other.
+Genes are then labelled:
 \describe{
   \item{\code{persistent_rhythmic}}{\eqn{|\lambda| \ge} \code{lambda_cutoff} and \eqn{q <} \code{q_cutoff}}
   \item{\code{rhythmic_only}}{\eqn{|\lambda| <} \code{lambda_cutoff} and \eqn{q <} \code{q_cutoff}}

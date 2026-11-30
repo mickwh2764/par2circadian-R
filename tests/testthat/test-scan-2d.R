@@ -53,8 +53,9 @@ test_that("scan_2d returns every gene in input order", {
   expect_identical(res$gene, rownames(m))
   expect_true(all(res$class_2d[1:5] == "persistent_rhythmic"))
   expect_identical(res$class_2d[11:12], c("unclassified", "unclassified"))
-  expect_true(is.na(res$q_value[12]))
-  expect_equal(res$q_value[1:10], p.adjust(res$p_value[1:10], "BH"))
+  expect_false(is.na(res$q_value[12]))
+  expect_true(is.na(res$eigenvalue[12]))
+  expect_equal(res$q_value, p.adjust(res$p_value, "BH"))
 })
 
 test_that("scan_2d does not depend on row order", {
@@ -136,4 +137,18 @@ test_that("a gene whose AR(2) fit fails does not abort the scan", {
   res <- scan_2d(m, t24)
   expect_identical(nrow(res), 4L)
   expect_identical(res$class_2d[4], "unclassified")
+})
+
+test_that("the two axes are computed independently", {
+  m <- make_matrix()
+  m[1, 11] <- NA
+  res <- scan_2d(m, t24)
+  expect_false(is.na(res$p_value[1]))
+  expect_true(is.na(res$eigenvalue[1]))
+  expect_equal(res$q_value, p.adjust(res$p_value, "BH"))
+  t <- seq(0, 84, by = 12)
+  set.seed(5)
+  half <- scan_2d(matrix(rnorm(2 * length(t)), 2), t)
+  expect_true(all(is.na(half$p_value)) && all(!is.na(half$eigenvalue)))
+  expect_true(all(half$class_2d == "unclassified"))
 })
