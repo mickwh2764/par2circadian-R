@@ -17,6 +17,7 @@ from par2 import __version__, scan_2d
 SERIES = "inst/extdata/gse11923_subset.csv"
 OUT = "inst/extdata/python_scan2d_reference.csv"
 COLUMNS = ["gene", "n", "eigenvalue", "root_type", "timescale", "unstable",
+           "residual_eigenvalue", "residual_timescale",
            "amplitude", "acrophase", "p_value", "q_value", "class_2d"]
 
 

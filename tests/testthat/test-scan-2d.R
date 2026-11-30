@@ -95,7 +95,8 @@ test_that("every gene matches the Python scan_2d", {
   expect_identical(res$root_type, reference$root_type)
   expect_identical(res$unstable, reference$unstable)
   expect_identical(res$n, reference$n)
-  for (column in c("eigenvalue", "timescale", "amplitude", "acrophase")) {
+  for (column in c("eigenvalue", "timescale", "residual_eigenvalue",
+                   "residual_timescale", "amplitude", "acrophase")) {
     expect_equal(res[[column]], reference[[column]], tolerance = 1e-10, info = column)
   }
   for (column in c("p_value", "q_value")) {
@@ -158,4 +159,46 @@ test_that("integer input with a wide range does not overflow", {
   res <- scan_2d(m, t24)
   expect_identical(nrow(res), 2L)
   expect_false(is.na(res$eigenvalue[1]))
+})
+
+ar_noise <- function(n, phi, burn = 200L) {
+  as.numeric(stats::filter(rnorm(n + burn), phi, method = "recursive"))[-seq_len(burn)]
+}
+
+test_that("residual persistence is unchanged by the rhythm", {
+  set.seed(11)
+  t <- 0:47
+  noise <- t(replicate(20, ar_noise(48, 0.5)))
+  wave <- 5 * cos(2 * pi * (t - 3) / 24)
+  plain <- scan_2d(noise, t)
+  rhythmic <- scan_2d(sweep(noise, 2, wave + 100, "+"), t)
+  expect_equal(rhythmic$residual_eigenvalue, plain$residual_eigenvalue, tolerance = 1e-8)
+  expect_gt(stats::median(rhythmic$eigenvalue - plain$eigenvalue), 0.2)
+})
+
+test_that("residual persistence tracks the noise persistence", {
+  set.seed(12)
+  t <- 0:479
+  wave <- 3 * cos(2 * pi * t / 24)
+  for (phi in c(0.3, 0.8)) {
+    m <- t(replicate(10, wave + ar_noise(480, phi)))
+    expect_equal(stats::median(scan_2d(m, t)$residual_eigenvalue), phi, tolerance = 0.08 / phi)
+  }
+})
+
+test_that("residual timescale uses time units", {
+  set.seed(13)
+  r <- scan_2d(matrix(ar_noise(48, 0.6), nrow = 1), seq(0, 94, by = 2))
+  expect_equal(r$residual_timescale, -2 / log(r$residual_eigenvalue))
+})
+
+test_that("residual persistence is unavailable for gaps, short, constant and exact-wave series", {
+  set.seed(14)
+  t <- 0:23
+  gap <- cos(2 * pi * t / 24) + rnorm(24, sd = 0.3)
+  gap[11] <- NA
+  short <- c(rnorm(7), rep(NA, 17))
+  res <- scan_2d(unname(rbind(gap, short, rep(2, 24), 3 + cos(2 * pi * t / 24))), t)
+  expect_true(all(is.na(res$residual_eigenvalue)))
+  expect_true(all(is.na(res$residual_timescale)))
 })

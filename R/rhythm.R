@@ -86,7 +86,17 @@ cosinor_test <- function(x, times, period = 24) {
 #' random walks are "persistent" without being oscillators (check
 #' \code{unstable} and \code{root_type}). Autocorrelated noise also passes the
 #' rhythm test more often than the nominal rate. \code{neither} means neither
-#' test passed, not that the gene is noise. \eqn{|\lambda|} is per sample, so
+#' test passed, not that the gene is noise.
+#'
+#' \code{residual_eigenvalue} separates the two: it is \eqn{|\lambda|} of the
+#' AR(2) errors once a wave of \code{period} is fitted jointly with them
+#' (cosinor with AR(2) errors, feasible GLS), i.e. how long departures from the
+#' fitted rhythm persist. It is unchanged by adding any wave of that period to
+#' a series, so rhythm strength alone cannot raise it. It needs at least 8
+#' contiguous values and is \code{NA} when the wave fits exactly. In short
+#' series it is biased low (about 0.47 for a true 0.6 with 48 samples), so
+#' compare genes within a design rather than against a fixed threshold.
+#' \code{class_2d} still uses \code{eigenvalue}. \eqn{|\lambda|} is per sample, so
 #' choose \code{lambda_cutoff} for the sampling design; \code{timescale}
 #' (decay time constant in the units of \code{times}) is reported so results
 #' can be compared across designs. Numerically equivalent to \code{scan_2d()}
@@ -103,7 +113,8 @@ cosinor_test <- function(x, times, period = 24) {
 #'
 #' @return A data frame with one row per input gene, in input order, and
 #'   columns \code{gene}, \code{n}, \code{eigenvalue}, \code{root_type},
-#'   \code{timescale}, \code{unstable}, \code{amplitude}, \code{acrophase},
+#'   \code{timescale}, \code{unstable}, \code{residual_eigenvalue},
+#'   \code{residual_timescale}, \code{amplitude}, \code{acrophase},
 #'   \code{p_value}, \code{q_value} and \code{class_2d}.
 #'
 #' @examples
@@ -156,6 +167,11 @@ scan_2d <- function(expression, times, period = 24, lambda_cutoff = 0.6,
         error = function(e) NULL
       )
     }
+    residual <- if (contiguous && varying) {
+      residual_persistence(values, times[observed], period)
+    } else {
+      NA_real_
+    }
     data.frame(
       gene = gene_names[i],
       n = rhythm$n,
@@ -163,6 +179,8 @@ scan_2d <- function(expression, times, period = 24, lambda_cutoff = 0.6,
       root_type = if (is.null(fit)) NA_character_ else fit$root_type,
       timescale = if (is.null(fit) || is.null(fit$timescale)) NA_real_ else fit$timescale,
       unstable = if (is.null(fit)) NA else fit$eigenvalue >= 1,
+      residual_eigenvalue = residual,
+      residual_timescale = if (is.na(residual)) NA_real_ else timescale(residual, dt),
       amplitude = rhythm$amplitude,
       acrophase = rhythm$acrophase,
       p_value = rhythm$p_value,
@@ -174,6 +192,7 @@ scan_2d <- function(expression, times, period = 24, lambda_cutoff = 0.6,
     out <- data.frame(
       gene = character(0), n = integer(0), eigenvalue = numeric(0),
       root_type = character(0), timescale = numeric(0), unstable = logical(0),
+      residual_eigenvalue = numeric(0), residual_timescale = numeric(0),
       amplitude = numeric(0), acrophase = numeric(0), p_value = numeric(0),
       stringsAsFactors = FALSE
     )
@@ -211,4 +230,71 @@ validate_times <- function(times, n_cols) {
     )
   }
   times
+}
+
+ar2_modulus <- function(phi1, phi2) {
+  disc <- phi1 * phi1 + 4 * phi2
+  if (disc >= 0) {
+    root <- sqrt(disc)
+    return(max(abs(phi1 + root), abs(phi1 - root)) / 2)
+  }
+  sqrt(-phi2)
+}
+
+ar2_lstsq <- function(e) {
+  n <- length(e)
+  design <- cbind(e[2:(n - 1L)], e[1:(n - 2L)])
+  singular <- svd(design, nu = 0L, nv = 0L)$d
+  if (singular[1L] == 0 || singular[2L] <= 1e-8 * singular[1L]) {
+    return(NULL)
+  }
+  unname(stats::lm.fit(design, e[3:n])$coefficients)
+}
+
+# |lambda| of the AR(2) errors in y = m + b cos + c sin + e, by iterated
+# Cochrane-Orcutt (feasible GLS). Mirrors _residual_persistence in Python.
+residual_persistence <- function(y, t, period) {
+  n <- length(y)
+  if (n < 8L) {
+    return(NA_real_)
+  }
+  y <- (y - mean(y)) / sqrt(mean((y - mean(y))^2))
+  w <- 2 * pi * t / period
+  design <- cbind(1, cos(w), sin(w))
+  singular <- svd(design, nu = 0L, nv = 0L)$d
+  if (singular[3L] < 1e-8 * singular[1L]) {
+    return(NA_real_)
+  }
+  lag1 <- 2:(n - 1L)
+  lag2 <- 1:(n - 2L)
+  now <- 3:n
+  beta <- unname(stats::lm.fit(design, y)$coefficients)
+  phi <- c(0, 0)
+  for (iter in seq_len(100L)) {
+    e <- drop(y - design %*% beta)
+    if (sum(e^2) <= 1e-20 * sum(y^2)) {
+      return(NA_real_)
+    }
+    new <- ar2_lstsq(e)
+    if (is.null(new)) {
+      return(NA_real_)
+    }
+    modulus <- ar2_modulus(new[1L], new[2L])
+    filt <- if (modulus >= 1) new * (0.999 / modulus) else new
+    ys <- y[now] - filt[1L] * y[lag1] - filt[2L] * y[lag2]
+    xs <- design[now, , drop = FALSE] - filt[1L] * design[lag1, , drop = FALSE] -
+      filt[2L] * design[lag2, , drop = FALSE]
+    beta_new <- unname(stats::lm.fit(xs, ys)$coefficients)
+    done <- max(abs(new - phi)) < 1e-10 && max(abs(beta_new - beta)) < 1e-10
+    phi <- new
+    beta <- beta_new
+    if (done) {
+      break
+    }
+  }
+  final <- ar2_lstsq(drop(y - design %*% beta))
+  if (is.null(final)) {
+    return(NA_real_)
+  }
+  ar2_modulus(final[1L], final[2L])
 }

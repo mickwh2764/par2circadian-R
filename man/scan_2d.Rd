@@ -30,7 +30,8 @@ rownames, or \code{Gene_0 ... Gene_(n-1)} as in the Python package.}
 \value{
 A data frame with one row per input gene, in input order, and
   columns \code{gene}, \code{n}, \code{eigenvalue}, \code{root_type},
-  \code{timescale}, \code{unstable}, \code{amplitude}, \code{acrophase},
+  \code{timescale}, \code{unstable}, \code{residual_eigenvalue},
+  \code{residual_timescale}, \code{amplitude}, \code{acrophase},
   \code{p_value}, \code{q_value} and \code{class_2d}.
 }
 \description{
@@ -57,7 +58,17 @@ independent: a strong rhythm alone raises \eqn{|\lambda|}, and trends or
 random walks are "persistent" without being oscillators (check
 \code{unstable} and \code{root_type}). Autocorrelated noise also passes the
 rhythm test more often than the nominal rate. \code{neither} means neither
-test passed, not that the gene is noise. \eqn{|\lambda|} is per sample, so
+test passed, not that the gene is noise.
+
+\code{residual_eigenvalue} separates the two: it is \eqn{|\lambda|} of the
+AR(2) errors once a wave of \code{period} is fitted jointly with them
+(cosinor with AR(2) errors, feasible GLS), i.e. how long departures from the
+fitted rhythm persist. It is unchanged by adding any wave of that period to
+a series, so rhythm strength alone cannot raise it. It needs at least 8
+contiguous values and is \code{NA} when the wave fits exactly. In short
+series it is biased low (about 0.47 for a true 0.6 with 48 samples), so
+compare genes within a design rather than against a fixed threshold.
+\code{class_2d} still uses \code{eigenvalue}. \eqn{|\lambda|} is per sample, so
 choose \code{lambda_cutoff} for the sampling design; \code{timescale}
 (decay time constant in the units of \code{times}) is reported so results
 can be compared across designs. Numerically equivalent to \code{scan_2d()}
