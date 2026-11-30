@@ -47,10 +47,12 @@ cosinor_test <- function(x, times, period = 24) {
   }
   rss_null <- sum((y - mean(y))^2)
   w <- 2 * pi * t / period
-  fit <- stats::lm.fit(cbind(1, cos(w), sin(w)), y)
-  if (fit$rank < 3L) {
+  design <- cbind(1, cos(w), sin(w))
+  singular <- svd(design, nu = 0L, nv = 0L)$d
+  if (singular[3L] < 1e-8 * singular[1L]) {
     return(out)
   }
+  fit <- stats::lm.fit(design, y)
   rss_full <- sum(fit$residuals^2)
   b <- unname(fit$coefficients[2L])
   c <- unname(fit$coefficients[3L])
