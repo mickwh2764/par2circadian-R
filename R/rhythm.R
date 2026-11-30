@@ -42,10 +42,10 @@ cosinor_test <- function(x, times, period = 24) {
   if (n < 4L) {
     return(out)
   }
-  rss_null <- sum((y - mean(y))^2)
-  if (rss_null <= 1e-12 * max(1, sum(y^2))) {
+  if (diff(range(y)) <= 1e-12 * max(abs(y))) {
     return(out)
   }
+  rss_null <- sum((y - mean(y))^2)
   w <- 2 * pi * t / period
   fit <- stats::lm.fit(cbind(1, cos(w), sin(w)), y)
   if (fit$rank < 3L) {
