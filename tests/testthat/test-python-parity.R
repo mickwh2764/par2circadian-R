@@ -1,9 +1,3 @@
-read_fixture <- function(name) {
-  path <- system.file("extdata", name, package = "par2circadian")
-  skip_if(path == "", paste("fixture", name, "not installed"))
-  utils::read.csv(path, stringsAsFactors = FALSE, check.names = FALSE)
-}
-
 # The bar is bit-level, not "close": the fit can be got subtly wrong in ways a
 # correlation or a mean error hides (Yule-Walker instead of OLS, biased variance
 # divisor, no mean-centring, a different lag alignment), each of which leaves

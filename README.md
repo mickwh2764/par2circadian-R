@@ -44,6 +44,33 @@ fit_ar2(x, n_bootstrap = 2000, seed = 1, sampling_interval = 2)$timescale_ci
 ```
 
 `vignette("par2circadian")` works through a mouse liver series end to end.
+`vignette("benchmark")` shows what raw and rhythm-removed `|lambda|` measure,
+compared with rhythm tests.
+
+## Persistence and rhythmicity together
+
+`|lambda|` says how persistent a series is, not whether it cycles. `scan_2d()`
+puts every gene on both axes: `|lambda|` and a cosinor F test for a rhythm of a
+set period, with Benjamini-Hochberg q-values across genes.
+
+```r
+res <- scan_2d(expression, times = seq(0, 46, by = 2), period = 24)
+table(res$class_2d)
+```
+
+Each gene is labelled `persistent_rhythmic`, `rhythmic_only`, `persistent_only`,
+`neither` or `unclassified`. The labels are threshold summaries, not findings:
+in simulation, `persistent_only` is mostly trends and drift, autocorrelated noise
+passes the rhythm test more often than 5%, and `neither` does not mean noise.
+A strong rhythm raises `|lambda|` by itself, so `scan_2d()` also returns
+`residual_eigenvalue`. This is `|lambda|` of the AR(2) errors when the wave is
+fitted jointly with them (cosinor with AR(2) errors). It measures how long
+departures from the fitted rhythm last, and adding any wave of the tested period
+leaves it unchanged. On the GSE11923 liver series, its rank correlation with
+rhythm strength is 0.28, against 0.58 for `|lambda|`. With 48 samples it reads
+low (about 0.47 for a true 0.6). `class_2d` still uses `eigenvalue`.
+See `?scan_2d` and the simulation table in the
+[Python README](https://github.com/mickwh2764/par2discovery#persistence-and-rhythmicity-together).
 
 ## What it is not
 
