@@ -1,0 +1,150 @@
+---
+title: "What |lambda| measures, compared with rhythm tests"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{What |lambda| measures, compared with rhythm tests}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+```
+
+## The question
+
+Rhythm tools (JTK_CYCLE, RAIN, Lomb-Scargle, cosinor) ask *does this gene
+cycle?* `par2circadian` reports \(|\lambda|\), how strongly recent
+expression predicts the next value. In a rhythmic series a smooth cycle is
+itself highly predictable, so raw \(|\lambda|\) mixes two things: the rhythm,
+and carry-over in departures from it. This vignette separates them on
+simulated genes whose answers are known, and shows which tool answers which
+question.
+
+## Simulated genes
+
+Four kinds of gene, 25 of each, 48 samples every 2 h. "Carry-over" means
+departures from the mean persist: AR(2) noise with
+\(\phi = (0.6, 0.2)\), true \(|\lambda| \approx 0.84\). "No carry-over" means
+independent noise (\(|\lambda| = 0\)).
+
+| Kind | 24 h rhythm | Carry-over |
+|---|---|---|
+| `rhythm_only` | amplitude 1.5 | no |
+| `carryover_only` | none | yes |
+| `both` | amplitude 1.5 | yes |
+| `neither` | none | no |
+
+```{r sim}
+library(par2circadian)
+set.seed(1)
+times <- seq(0, 94, by = 2)
+one <- function(rhythm, carryover) {
+  e <- if (carryover) {
+    as.numeric(stats::arima.sim(list(ar = c(0.6, 0.2)), length(times), sd = 0.6))
+  } else {
+    stats::rnorm(length(times), sd = 1)
+  }
+  8 + rhythm * cos(2 * pi * (times - stats::runif(1, 0, 24)) / 24) + e
+}
+kinds <- list(rhythm_only = c(1.5, 0), carryover_only = c(0, 1),
+              both = c(1.5, 1), neither = c(0, 0))
+expr <- do.call(rbind, lapply(names(kinds), function(k) {
+  t(replicate(25, one(kinds[[k]][1], kinds[[k]][2] == 1)))
+}))
+kind <- rep(names(kinds), each = 25)
+rownames(expr) <- paste0(kind, "_", rep(1:25, 4))
+```
+
+## Raw |lambda|, rhythm-removed |lambda| and a rhythm test
+
+`scan_2d()` reports, for every gene, raw \(|\lambda|\) (`eigenvalue`),
+\(|\lambda|\) of the departures from a fitted 24 h cosine
+(`residual_eigenvalue`) and a cosinor rhythm test with Benjamini-Hochberg
+q-values.
+
+```{r scan}
+res <- scan_2d(expr, times)
+summary_table <- do.call(rbind, lapply(split(res, kind[match(res$gene, rownames(expr))]),
+  function(d) data.frame(
+    raw_lambda = round(stats::median(d$eigenvalue), 2),
+    residual_lambda = round(stats::median(d$residual_eigenvalue, na.rm = TRUE), 2),
+    rhythmic_q05 = mean(d$q_value < 0.05)
+  )))
+summary_table[names(kinds), ]
+```
+
+What this shows:
+
+* **Raw \(|\lambda|\) rises with rhythm alone.** `rhythm_only` genes have
+  no carry-over, yet score `r summary_table["rhythm_only", "raw_lambda"]` against
+  `r summary_table["neither", "raw_lambda"]` for pure noise. Raw \(|\lambda|\) also
+  ranks `both` (`r summary_table["both", "raw_lambda"]`) below `carryover_only`
+  (`r summary_table["carryover_only", "raw_lambda"]`), although the two have the same
+  carry-over. It mixes rhythm and carry-over and cannot separate them.
+* **Rhythm-removed \(|\lambda|\) separates them.** `rhythm_only` and
+  `neither` read alike (`r summary_table["rhythm_only", "residual_lambda"]` and
+  `r summary_table["neither", "residual_lambda"]`), while `carryover_only` and `both`
+  read alike (`r summary_table["carryover_only", "residual_lambda"]` and
+  `r summary_table["both", "residual_lambda"]`). The pure-noise value is not 0, because
+  a modulus fitted to noise is always positive, and the carry-over value is
+  below the true 0.84, because short series bias it low. Compare genes
+  within one design rather than against a fixed threshold.
+* **The rhythm test finds the rhythmic genes**, but it also flags
+  `r round(100 * summary_table["carryover_only", "rhythmic_q05"])`% of `carryover_only`
+  genes. The cosinor F-test assumes independent errors, so carry-over alone
+  can look rhythmic.
+
+## Clock versus target genes in real data
+
+The same split matters for the clock-target ordering. In mouse liver
+(GSE11923, 48 hourly samples), clock genes have a higher mean raw
+\(|\lambda|\) than their targets (0.72 against 0.56), but they are also far
+more rhythmic (cosinor \(R^2\) 0.52 against 0.21). With the 24 h rhythm
+removed, the gap falls from +0.16 to +0.06 and is no longer distinguishable
+from random gene sets. A raw clock > target ordering should therefore be
+reported as a difference in rhythm strength unless it survives rhythm
+removal.
+
+## Other tools
+
+These packages are not needed by `par2circadian`; the calls below show where
+each fits.
+
+```{r others, eval = FALSE}
+# Rhythm detection with a period range: JTK_CYCLE, Lomb-Scargle, ARSER
+MetaCycle::meta2d(infile = "expr.csv", filestyle = "csv", timepoints = times,
+                  minper = 20, maxper = 28, cycMethod = c("JTK", "LS", "ARS"))
+# Rhythm detection, including asymmetric waveforms
+rain::rain(t(expr), deltat = 2, period = 24)
+# Differences in mesor, amplitude or phase between two groups
+circacompare::circacompare(x = df, col_time = "time", col_group = "group",
+                           col_outcome = "expression")
+```
+
+| Question | Use |
+|---|---|
+| Is this gene rhythmic? At what period? | MetaCycle (JTK, LS, ARSER), RAIN, cosinor (`cosinor_test()`) |
+| Do mesor, amplitude or phase differ between conditions? | circacompare, LimoRhyde, dryR |
+| How long do departures from the daily rhythm persist? | `scan_2d()` `residual_eigenvalue` |
+| How predictable is the whole series, rhythm included? | raw \(|\lambda|\) (`fit_ar2()`), read together with a rhythm test |
+| Does persistence depend on time of day? | the separate package 'par2phase' |
+
+Period-scanning methods (Lomb-Scargle, ARSER, RAIN with a period range) also
+detect rhythms without fixing the period in advance, so that is not a
+distinctive property of \(|\lambda|\).
+
+## Limitations
+
+1. AR(2) assumes evenly spaced samples and stationary, linear dynamics.
+2. One gene's \(|\lambda|\) is imprecise in short series; report group
+   medians with intervals (`fit_ar2(..., n_bootstrap = )`).
+3. Raw \(|\lambda|\) is not a rhythm test and not a pure persistence
+   measure: in rhythmic data it largely reflects rhythm strength, and in
+   series with slow drifts it also reflects the trend.
+4. In designs where each timepoint is a different animal, carry-over
+   between samples cannot reflect memory within one animal; it may reflect
+   shared batch or feeding effects.
+5. Root type and the period implied by complex roots depend on the
+   sampling interval, noise and series length; they are not estimates of
+   the circadian period.

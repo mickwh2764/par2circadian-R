@@ -11,6 +11,10 @@
   (iterated feasible GLS). This is persistence with the rhythm removed: adding
   any wave of the tested period leaves it unchanged.
 * Both match par2-circadian 1.4.0 exactly; the parity test now covers them.
+* New vignette `vignette("benchmark")`: on simulated genes with known rhythm
+  and carry-over, raw `|lambda|` rises with rhythm alone while
+  `residual_eigenvalue` separates carry-over from rhythm; with a table of
+  which tool answers which question.
 
 # par2circadian 0.2.0
 

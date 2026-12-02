@@ -44,6 +44,8 @@ fit_ar2(x, n_bootstrap = 2000, seed = 1, sampling_interval = 2)$timescale_ci
 ```
 
 `vignette("par2circadian")` works through a mouse liver series end to end.
+`vignette("benchmark")` shows what raw and rhythm-removed `|lambda|` measure,
+compared with rhythm tests.
 
 ## Persistence and rhythmicity together
 
